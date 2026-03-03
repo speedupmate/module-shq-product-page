@@ -11,13 +11,13 @@
 
 namespace ShipperHQ\ProductPage\Block\Frontend\ProductView;
 
-use Magento\Framework\View\Element\AbstractBlock;
-use Magento\Framework\View\Element\Context;
+use Magento\Framework\View\Element\Template;
+use Magento\Framework\View\Element\Template\Context;
 use ShipperHQ\ProductPage\Api\Data\ProductPageConfigInterface;
 use ShipperHQ\ProductPage\Api\Data\SHQShippingConfigInterface;
 use ShipperHQ\ProductPage\Api\Data\SHQShippingConfigInterfaceFactory;
 
-class Settings extends AbstractBlock
+class Settings extends Template
 {
     /**
      * @var SHQShippingConfigInterface
@@ -47,11 +47,11 @@ class Settings extends AbstractBlock
     }
 
     /**
-     * @return string
+     * @return array
      */
-    protected function _toHtml()
+    public function getSettingsData()
     {
-        $data = array(
+        return [
             'defaultCountry' => $this->config->getDefaultCountry(),
             'endpoint' => $this->config->getEndpoint(),
             'scope' => $this->config->getScope(),
@@ -59,12 +59,14 @@ class Settings extends AbstractBlock
             'cssBundleUrl' => $this->productPageConfig->getCssBundleUrl(),
             'productId' => $this->productPageConfig->getProductId(),
             'maximumAllowedQty' => (int) $this->productPageConfig->getMaximumAllowedQty(),
-        );
+        ];
+    }
 
-        return "<script>\n" .
-            "sessionStorage.setItem('shq-ppse-settings', '" . \json_encode($data) . "');\n" .
-            "</script>" .
-            '<div id="shqPPSE"></div><div data-bind=\'mageInit: {"ShipperHQ_ProductPage/js/loader": {}}\'></div>';
-
+    /**
+     * @return string
+     */
+    public function getSettingsJson()
+    {
+        return \json_encode($this->getSettingsData());
     }
 }

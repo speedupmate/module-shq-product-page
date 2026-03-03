@@ -2,11 +2,11 @@
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
     <body>
         <referenceContainer name="product.info.addtocart">
-            <block class="ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings" name="shq.product.page.shipping.estimator" />
+            <block class="ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings" name="shq.product.page.shipping.estimator" template="ShipperHQ_ProductPage::product/view/settings.phtml" />
         </referenceContainer>
         <referenceContainer name="product.info.addtocart.additional">
             <!-- simple w/ options -->
-            <block class="ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings" name="shq.product.page.shipping.estimator.additional" />
+            <block class="ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings" name="shq.product.page.shipping.estimator.additional" template="ShipperHQ_ProductPage::product/view/settings.phtml" />
         </referenceContainer>
     </body>
 </page>

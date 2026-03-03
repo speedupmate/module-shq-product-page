@@ -1,0 +1,285 @@
+<?php
+/**
+ * Shipper HQ - Hyvä Theme Compatibility Template
+ *
+ * This template includes jQuery and RequireJS shims for the ShipperHQ bundle
+ * which has dependencies on these libraries that are not present in Hyvä Theme.
+ *
+ * @category ShipperHQ
+ * @package ShipperHQ_Client
+ * @copyright Copyright (c) 2019 Zowta LTD and Zowta LLC (http://www.ShipperHQ.com)
+ * @license http://opensource.org/licenses/osl-3.0.php Open Software License (OSL 3.0)
+ * @author ShipperHQ Team sales@shipperhq.com
+ */
+
+/** @var \ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings $block */
+$settings = $block->getSettingsData();
+$settingsJson = $block->getSettingsJson();
+?>
+<script>
+    sessionStorage.setItem('shq-ppse-settings', '<?= $block->escapeJs($settingsJson) ?>');
+</script>
+<div id="shqPPSE"></div>
+<div x-data="shqPpseLoader(<?= $settingsJson ?>)" x-init="init()"></div>
+
+<script>
+    /**
+     * ShipperHQ PDP Shim for Hyvä Theme
+     * Provides minimal jQuery and RequireJS compatibility for the ShipperHQ bundle
+     */
+    function shqPpseLoader(settings) {
+        return {
+            settings: settings,
+            bundleUrl: '',
+            loading: false,
+            error: '',
+
+            init() {
+                try {
+                    this.loading = true;
+
+                    // Get bundle URL from session override or settings
+                    let bundleUrl = sessionStorage.getItem('shq-ppse-bundle-override');
+                    if (!bundleUrl) {
+                        bundleUrl = this.settings.jsBundleUrl || '';
+                    }
+                    this.bundleUrl = bundleUrl;
+
+                    if (!this.bundleUrl) {
+                        this.fail('ShipperHQ bundle URL is not set.');
+                        return;
+                    }
+
+                    if (!this.settings.productId) {
+                        this.fail('Missing productId in ShipperHQ settings.');
+                        return;
+                    }
+
+                    // Install shims before loading bundle
+                    this.ensureCheckoutGlobals();
+                    this.ensureProductForm();
+                    this.installJQueryValidateShim();
+                    this.installMagentoRequireShim(this.createPostcodeValidator());
+
+                    // Check if bundle already loaded
+                    if (window.shqProductPage && typeof window.shqProductPage.render === 'function') {
+                        this.renderBundle();
+                        return;
+                    }
+
+                    // Load the bundle
+                    this.loadBundle();
+                } catch (e) {
+                    console.error('[shq-ppse-hyva]: init failed:', e);
+                    this.fail('ShipperHQ init failed. Check console.');
+                }
+            },
+
+            ensureCheckoutGlobals() {
+                // The bundle expects window.checkout.baseUrl for API calls
+                const baseUrl = window.location.origin + '/';
+
+                window.checkout = window.checkout || {};
+                window.checkout.baseUrl = baseUrl;
+                window.checkoutConfig = window.checkoutConfig || {};
+            },
+
+            ensureProductForm() {
+                // The bundle looks for #product_addtocart_form
+                let form = document.getElementById('product_addtocart_form');
+
+                if (!form) {
+                    form = document.createElement('form');
+                    form.id = 'product_addtocart_form';
+                    form.style.display = 'none';
+                    form.setAttribute('aria-hidden', 'true');
+                    document.body.appendChild(form);
+                }
+
+                // Clean up any previously added shim inputs
+                Array.from(form.querySelectorAll("[data-shq-shim='1']")).forEach(node => node.remove());
+
+                // Add product ID field that the bundle expects
+                this.appendHiddenInput(form, 'product', this.settings.productId);
+
+                return form;
+            },
+
+            appendHiddenInput(form, name, value) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value == null ? '' : String(value);
+                input.setAttribute('data-shq-shim', '1');
+                form.appendChild(input);
+            },
+
+            installJQueryValidateShim() {
+                // Skip if real jQuery with validate exists
+                if (
+                    window.jQuery &&
+                    window.jQuery.fn &&
+                    typeof window.jQuery.fn.validate === 'function'
+                ) {
+                    return;
+                }
+
+                function toNodes(input) {
+                    if (!input) return [];
+                    if (typeof input === 'string') {
+                        return Array.from(document.querySelectorAll(input));
+                    }
+                    if (input instanceof Element || input === document || input === window) {
+                        return [input];
+                    }
+                    if (input instanceof NodeList || input instanceof HTMLCollection) {
+                        return Array.from(input);
+                    }
+                    return [];
+                }
+
+                function JQueryCollection(nodes) {
+                    this.nodes = nodes;
+                    this.length = nodes.length;
+                }
+
+                JQueryCollection.prototype.get = function(index) {
+                    return this.nodes[index];
+                };
+
+                JQueryCollection.prototype.validate = function() {
+                    // The bundle calls: window.jQuery("#shq-ppsc-form").validate({ ignore: "*" })
+                    // It does not read the return value, so a no-op is sufficient
+                    return this;
+                };
+
+                function jQuery(input) {
+                    if (typeof input === 'function') {
+                        if (document.readyState === 'loading') {
+                            document.addEventListener('DOMContentLoaded', input);
+                        } else {
+                            input();
+                        }
+                        return new JQueryCollection([document]);
+                    }
+                    return new JQueryCollection(toNodes(input));
+                }
+
+                jQuery.fn = JQueryCollection.prototype;
+                window.jQuery = window.$ = jQuery;
+            },
+
+            installMagentoRequireShim(postcodeValidator) {
+                const previousRequire = (typeof window.require === 'function' && !window.require.__shqShim)
+                    ? window.require.bind(window)
+                    : null;
+
+                function shimRequire(deps, callback) {
+                    // Intercept Magento postcode validator dependency
+                    if (
+                        Array.isArray(deps) &&
+                        deps.length === 1 &&
+                        deps[0] === 'Magento_Checkout/js/model/postcode-validator'
+                    ) {
+                        if (typeof callback === 'function') {
+                            callback(postcodeValidator);
+                        }
+                        return;
+                    }
+
+                    if (previousRequire) {
+                        return previousRequire(deps, callback);
+                    }
+
+                    throw new Error(
+                        '[shq-ppse-hyva]: unsupported require() dependency: ' + String(deps)
+                    );
+                }
+
+                shimRequire.__shqShim = true;
+                window.require = shimRequire;
+            },
+
+            createPostcodeValidator() {
+                return {
+                    validatedPostCodeExample: [],
+
+                    validate(postcode, countryCode) {
+                        const value = String(postcode || '').trim();
+                        const country = String(countryCode || '').toUpperCase();
+
+                        this.validatedPostCodeExample = [];
+
+                        if (!value) {
+                            return false;
+                        }
+
+                        // US ZIP codes: 12345 or 12345-6789
+                        if (country === 'US') {
+                            this.validatedPostCodeExample = ['12345', '12345-6789'];
+                            return /^\d{5}(?:-\d{4})?$/.test(value);
+                        }
+
+                        // Canadian postal codes: A1A 1A1
+                        if (country === 'CA') {
+                            this.validatedPostCodeExample = ['A1A 1A1'];
+                            return /^[A-Z]\d[A-Z][ -]?\d[A-Z]\d$/i.test(value);
+                        }
+
+                        // UK postcodes: SW1A 1AA
+                        if (country === 'GB' || country === 'UK') {
+                            this.validatedPostCodeExample = ['SW1A 1AA'];
+                            return /^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i.test(value);
+                        }
+
+                        // Australian postcodes: 2000
+                        if (country === 'AU') {
+                            this.validatedPostCodeExample = ['2000'];
+                            return /^\d{4}$/.test(value);
+                        }
+
+                        // For other countries, allow any non-empty value
+                        return true;
+                    }
+                };
+            },
+
+            loadBundle() {
+                const script = document.createElement('script');
+                script.src = this.bundleUrl;
+                script.async = true;
+
+                script.onload = () => {
+                    this.renderBundle();
+                };
+
+                script.onerror = () => {
+                    this.fail('Failed to load ShipperHQ bundle: ' + this.bundleUrl);
+                };
+
+                document.head.appendChild(script);
+            },
+
+            renderBundle() {
+                if (!window.shqProductPage || typeof window.shqProductPage.render !== 'function') {
+                    this.fail('Loaded bundle did not expose window.shqProductPage.render.');
+                    return;
+                }
+
+                try {
+                    window.shqProductPage.render(document.getElementById('shqPPSE'), this.settings);
+                    this.loading = false;
+                } catch (e) {
+                    console.error('[shq-ppse-hyva]: render failed:', e);
+                    this.fail('ShipperHQ render failed. Check console.');
+                }
+            },
+
+            fail(message) {
+                this.loading = false;
+                this.error = message;
+                console.error('[shq-ppse-hyva]: ' + message);
+            }
+        };
+    }
+</script>

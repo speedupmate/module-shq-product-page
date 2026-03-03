@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Hyvä Theme compatibility layout for bundle products
+ * Removes standard blocks and adds Hyvä-compatible Alpine.js versions
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- Remove standard blocks that use mageInit -->
+        <referenceBlock name="product.info.addtocart.bundle">
+            <referenceBlock name="shq.product.page.shipping.estimator.bundle" remove="true" />
+        </referenceBlock>
+
+        <!-- Add Hyvä-compatible block with Alpine.js template -->
+        <referenceBlock name="product.info.addtocart.bundle">
+            <block class="ShipperHQ\ProductPage\Block\Frontend\ProductView\Settings" name="shq.product.page.shipping.estimator.bundle" template="ShipperHQ_ProductPage::product/view/settings-hyva.phtml" />
+        </referenceBlock>
+    </body>
+</page>
